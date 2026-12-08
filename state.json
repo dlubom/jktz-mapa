@@ -217,6 +217,26 @@
       "sha256": "a0208f9f78833b1d18d16a776240fd2e5e14f3d0a84240afa3884a5ccd999674",
       "site_bytes": 313457739
     },
+    "pages-48029493039": {
+      "app_sha": "e65cc9e0dd1af422cd8717851026bb771edec5d0",
+      "asset_id": 849762978,
+      "bytes": 290282581,
+      "manifest_sha256": "bfe2496dd0f27735095f003356e7495e9e2aa280f4473653e963bc662d00efbf",
+      "metadata_asset_id": 849763695,
+      "metadata_sha256": "275437331aaa900c680a0deccef29a7fddec767025aee479fee6acd6456e3773",
+      "package_id": "pages-48029493039",
+      "public_files": {
+        "assets/catalog.030d537aa109ca128ddc2da179945cde4d65867a658fa533e55832e28819ac02.json": "030d537aa109ca128ddc2da179945cde4d65867a658fa533e55832e28819ac02",
+        "assets/index-6uwsTW0b.js": "481471783c386b77487a040bd4a63d863e346c6f29c157fa4842528e69dbaa1c",
+        "assets/index-BFzj4dcR.css": "c18eee334756215234eeaeb8217031c0c529e00f1b4349bd350c24ee007ae4e9",
+        "data/catalog.json": "030d537aa109ca128ddc2da179945cde4d65867a658fa533e55832e28819ac02",
+        "index.html": "b4279014acf50d769b6346995b21707a727fac6c8e34845ad86b3813e2401ee7",
+        "publication.json": "bfe2496dd0f27735095f003356e7495e9e2aa280f4473653e963bc662d00efbf"
+      },
+      "release_id": 473506560,
+      "sha256": "67ea11d30300f8d2ac737304bf6bf057e4e2b13582882332fa7923c1a638bf6d",
+      "site_bytes": 313490990
+    },
     "probe-original": {
       "asset": "original.tar",
       "asset_id": 694852569,
@@ -245,7 +265,62 @@
     "step_number": 6,
     "to": "pages-44910434966"
   },
-  "pending": null,
+  "pending": {
+    "archives": {
+      "pages-44910434966": {
+        "app_sha": "e65cc9e0dd1af422cd8717851026bb771edec5d0",
+        "asset_id": 775761659,
+        "bytes": 290280761,
+        "manifest_sha256": "b7a489a2e2f22b30eda563deaa28e0ee3c254d1732a2c254142d1dc6d376bc02",
+        "metadata_asset_id": 775762060,
+        "metadata_sha256": "05f9caed26b2fad1284cab9d2301b20c9f252f8d246ab93e6dcb0dfddb81fa6e",
+        "package_id": "pages-44910434966",
+        "public_files": {
+          "assets/catalog.a88a36cfd1a2ce74f0651d634e462003a3b9d97478e6a36cbe723d901fe8ff4c.json": "a88a36cfd1a2ce74f0651d634e462003a3b9d97478e6a36cbe723d901fe8ff4c",
+          "assets/index-6uwsTW0b.js": "481471783c386b77487a040bd4a63d863e346c6f29c157fa4842528e69dbaa1c",
+          "assets/index-BFzj4dcR.css": "c18eee334756215234eeaeb8217031c0c529e00f1b4349bd350c24ee007ae4e9",
+          "data/catalog.json": "a88a36cfd1a2ce74f0651d634e462003a3b9d97478e6a36cbe723d901fe8ff4c",
+          "index.html": "108ae32df3d91df0e91a5256dbfebb35bf11f96626c3351611cd2db3ae07187a",
+          "publication.json": "b7a489a2e2f22b30eda563deaa28e0ee3c254d1732a2c254142d1dc6d376bc02"
+        },
+        "release_id": 453731822,
+        "sha256": "a0208f9f78833b1d18d16a776240fd2e5e14f3d0a84240afa3884a5ccd999674",
+        "site_bytes": 313457739
+      },
+      "pages-48029493039": {
+        "app_sha": "e65cc9e0dd1af422cd8717851026bb771edec5d0",
+        "asset_id": 849762978,
+        "bytes": 290282581,
+        "manifest_sha256": "bfe2496dd0f27735095f003356e7495e9e2aa280f4473653e963bc662d00efbf",
+        "metadata_asset_id": 849763695,
+        "metadata_sha256": "275437331aaa900c680a0deccef29a7fddec767025aee479fee6acd6456e3773",
+        "package_id": "pages-48029493039",
+        "public_files": {
+          "assets/catalog.030d537aa109ca128ddc2da179945cde4d65867a658fa533e55832e28819ac02.json": "030d537aa109ca128ddc2da179945cde4d65867a658fa533e55832e28819ac02",
+          "assets/index-6uwsTW0b.js": "481471783c386b77487a040bd4a63d863e346c6f29c157fa4842528e69dbaa1c",
+          "assets/index-BFzj4dcR.css": "c18eee334756215234eeaeb8217031c0c529e00f1b4349bd350c24ee007ae4e9",
+          "data/catalog.json": "030d537aa109ca128ddc2da179945cde4d65867a658fa533e55832e28819ac02",
+          "index.html": "b4279014acf50d769b6346995b21707a727fac6c8e34845ad86b3813e2401ee7",
+          "publication.json": "bfe2496dd0f27735095f003356e7495e9e2aa280f4473653e963bc662d00efbf"
+        },
+        "release_id": 473506560,
+        "sha256": "67ea11d30300f8d2ac737304bf6bf057e4e2b13582882332fa7923c1a638bf6d",
+        "site_bytes": 313490990
+      }
+    },
+    "from": "pages-44910434966",
+    "operation": {
+      "created_at": "2026-12-08T09:26:54Z",
+      "head_sha": "e65cc9e0dd1af422cd8717851026bb771edec5d0",
+      "job_id": 147358311277,
+      "job_name": "publish-48029493039-1",
+      "run_attempt": 1,
+      "run_id": 48029493039,
+      "step_name": "Publish Pages",
+      "step_number": 6
+    },
+    "to": "pages-48029493039"
+  },
   "retired": {
     "pages-41824829082": "2026-11-25T14:56:26.490026+00:00",
     "pages-42837593263": "2026-11-25T16:37:37.538772+00:00",
