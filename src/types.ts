@@ -1,7 +1,7 @@
 export type Extent = [number, number, number, number];
 export type Coordinate = [number, number];
 export interface ObjectEntry {
-  id: string; name: string; caveId?: string; caveName?: string; systemName?: string;
+  id: string; aliasId?: string; name: string; caveId?: string; caveName?: string; systemName?: string;
   coordinate: Coordinate | null; searchText: string; detailUrl: string;
   best: {id: string; source?: string; verificationStatus?: string; horizontalAccuracy?: number};
   modelIds: string[]; planIds: string[];

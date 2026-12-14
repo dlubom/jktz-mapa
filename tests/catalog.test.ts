@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
-import {normalize, searchCatalog, eligiblePlans, formatCoordinate, readJson} from '../src/catalog.ts';
+import {normalize, objectForLink, searchCatalog, eligiblePlans, formatCoordinate, readJson} from '../src/catalog.ts';
 
 test('search finds Polish names and identifiers without diacritics', () => {
   const objects = [{id:'T.A-01',name:'Żółta Jaskinia',searchText:'Żółta Jaskinia 001197'}];
@@ -40,5 +40,14 @@ test('catalog requests can ask the HTTP cache to revalidate', async () => {
     assert.deepEqual(catalog, {release: 'current'});
   } finally {
     server.close();
+  }
+});
+
+test('a saved link uses the one object in the current GPS snapshot',()=>{
+  for(const [id,aliasId] of [['CHW-0058','PL-0019'],['PL-0019','CHW-0058']]){
+    const objects=[{id,aliasId,name:'Schron',searchText:'PL-0020'}] as never;
+    assert.equal(objectForLink(objects,aliasId)?.id,id);
+    assert.equal(objectForLink(objects,id)?.id,id);
+    assert.equal(objectForLink(objects,'PL-0020'),undefined);
   }
 });

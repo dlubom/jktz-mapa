@@ -291,6 +291,9 @@ def import_gps(cache, source, out):
         seen.add(key)
         measurements[row['object_id']].append(row)
     objects, details, points, differences = [], {}, [], []
+    ids = {obj['id'] for obj in tables['objects']}
+    for old, new in MIGRATED_IDS.items():
+        require(not {old, new} <= ids, f'Ambiguous GPS identifiers: {old} / {new}')
     for obj in tables['objects']:
         oid = safe_id(obj['id'])
         name = obj['name_local'] or oid
@@ -318,7 +321,8 @@ def import_gps(cache, source, out):
                         'attachments': [r for r in tables['attachments'] if r['object_id'] == oid], 'modelIds': [], 'planIds': []}
         search = [obj['name_local'], oid, ID_ALIASES.get(oid), obj['cave_id'], cave.get('name') if cave else '', cave.get('system_name') if cave else '', obj.get('notes'), cave.get('notes') if cave else '']
         search.extend(r['external_id'] for r in refs + cave_refs)
-        objects.append({'id': oid, 'name': name, 'caveId': obj['cave_id'], 'caveName': cave['name'] if cave else None, 'systemName': cave['system_name'] if cave else None,
+        objects.append({'id': oid, **({'aliasId': ID_ALIASES[oid]} if oid in ID_ALIASES else {}),
+                        'name': name, 'caveId': obj['cave_id'], 'caveName': cave['name'] if cave else None, 'systemName': cave['system_name'] if cave else None,
                         'coordinate': best_xy, 'searchText': ' '.join(str(v) for v in search if v),
                         'best': {'id': choice['measurement_id'], 'source': chosen['source'], 'verificationStatus': chosen['verification_status'], 'horizontalAccuracy': chosen['horizontal_accuracy_m']},
                         'detailUrl': f'data/objects/{oid}.json', 'modelIds': [], 'planIds': []})

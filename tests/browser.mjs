@@ -26,6 +26,14 @@ try{
   console.log(`Launching ${name}`);
   const browser=await({chromium,firefox,webkit}[name]).launch({headless:true,timeout:30000});
   try{
+   const linked=catalog.objects.find(o=>o.planIds.includes('001041'));
+   assert.ok(linked?.aliasId,'Schron II retains its alternative GPS identifier');
+   const savedPage=await browser.newPage();
+   try{
+    await savedPage.goto(url+'#obiekt='+linked.aliasId,{waitUntil:'domcontentloaded'});
+    await savedPage.locator('#object-primary-actions [data-plan-fit="001041"]').waitFor({timeout:15000});
+    assert.equal(new URL(savedPage.url()).hash,'#obiekt='+linked.id);
+   }finally{await savedPage.close();}
    const stalePage=await browser.newPage();
    try{
     await stalePage.route(url+catalogUrl,route=>route.fulfill({status:404}));

@@ -2,6 +2,9 @@ import type {Catalog, CaveEntry, ObjectEntry, PlanEntry, Extent, Coordinate} fro
 export function normalize(value: string): string {
   return value.toLocaleLowerCase('pl').replaceAll('ł', 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 }
+export function objectForLink(objects:ObjectEntry[],id:string):ObjectEntry|undefined {
+  return objects.find(o=>o.id===id) ?? objects.find(o=>o.aliasId===id);
+}
 export function searchCatalog(objects: ObjectEntry[], query: string): ObjectEntry[] {
   return rankedEntries(objects.map(entry=>({entry})),query).map(result=>result.entry);
 }
