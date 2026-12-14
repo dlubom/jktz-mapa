@@ -46,6 +46,38 @@ def require(condition, message):
         raise ValueError(message)
 
 
+# Closed set from GPS config/object-id-migration.csv, also needed with older locks.
+MIGRATED_IDS = {
+    'BYZ-0020': 'BYW-0045',
+    'CHZ-0011': 'CHW-0057',
+    'KSW-0127': 'KSZ-0118',
+    'KSZ-0006': 'KSW-0268',
+    'MLZ-0045': 'STR-0047',
+    'PL-0019': 'CHW-0058',
+}
+ID_ALIASES = MIGRATED_IDS | {new: old for old, new in MIGRATED_IDS.items()}
+
+
+def link_objects(raw_ids, details, field, item_id):
+    """Use only the identity present in this GPS dump, retaining raw source metadata."""
+    linked = []
+    for value in raw_ids:
+        if not value:
+            continue
+        oid = str(value)
+        if oid in ID_ALIASES:
+            other = ID_ALIASES[oid]
+            require((oid in details) != (other in details),
+                    f'{item_id}: expected exactly one GPS object for {oid} / {other}')
+            if oid not in details:
+                oid = other
+        if oid not in linked:
+            linked.append(oid)
+            if oid in details:
+                details[oid][field].append(item_id)
+    return linked
+
+
 def unique_pairs(pairs):
     result = {}
     for key, value in pairs:
@@ -284,7 +316,7 @@ def import_gps(cache, source, out):
         details[oid] = {'object': obj, 'cave': cave, 'best': choice, 'measurements': rows, 'externalRefs': refs, 'caveExternalRefs': cave_refs,
                         'relations': [r for r in tables['relations'] if oid in (r['from_object_id'], r['to_object_id'])],
                         'attachments': [r for r in tables['attachments'] if r['object_id'] == oid], 'modelIds': [], 'planIds': []}
-        search = [obj['name_local'], oid, obj['cave_id'], cave.get('name') if cave else '', cave.get('system_name') if cave else '', obj.get('notes'), cave.get('notes') if cave else '']
+        search = [obj['name_local'], oid, ID_ALIASES.get(oid), obj['cave_id'], cave.get('name') if cave else '', cave.get('system_name') if cave else '', obj.get('notes'), cave.get('notes') if cave else '']
         search.extend(r['external_id'] for r in refs + cave_refs)
         objects.append({'id': oid, 'name': name, 'caveId': obj['cave_id'], 'caveName': cave['name'] if cave else None, 'systemName': cave['system_name'] if cave else None,
                         'coordinate': best_xy, 'searchText': ' '.join(str(v) for v in search if v),
@@ -388,10 +420,7 @@ def import_jktz(cache, source, out, details):
             features.append(feature(geometry, properties))
             extents.append(extent_of_coordinates(geometry['coordinates']))
         require(features, f'Empty JKTZ model: {mid}')
-        object_ids = list(dict.fromkeys(r['objectId'] for r in relations.get(mid, [])))
-        for oid in object_ids:
-            if oid in details:
-                details[oid]['modelIds'].append(mid)
+        object_ids = link_objects((r['objectId'] for r in relations.get(mid, [])), details, 'modelIds', mid)
         names_for_model = [details[oid]['object']['name_local'] for oid in object_ids if oid in details]
         name = ' / '.join(dict.fromkeys(names_for_model)) or mid
         content = json_bytes(collection(features))
@@ -557,10 +586,9 @@ def import_plans(cache, source, out, details, *, workers=None, raster_cache=None
                     optional[key] = json_read(data)
                     source_files.append({'path': path, 'sha256': digest(data), 'url': f'https://github.com/{source["repository"]}/blob/{source["commit"]}/{path}'})
             # Relations originate in manifest measurement / explicit metadata, never spatial matching.
-            object_ids = list(dict.fromkeys(str(v) for v in [plan.get('measurement', {}).get('object_id'), meta.get('coordinates', {}).get('gps_kataster_object_id')] if v))
-            for oid in object_ids:
-                if oid in details:
-                    details[oid]['planIds'].append(pid)
+            object_ids = link_objects(
+                [plan.get('measurement', {}).get('object_id'), meta.get('coordinates', {}).get('gps_kataster_object_id')],
+                details, 'planIds', pid)
             name = str(meta.get('cave', {}).get('name') or plan['measurement']['name_local'] or pid)
             ew, eh = extent[2] - extent[0], extent[3] - extent[1]
             ratio = min(TILE_SIZE / max(ew, eh), 1 / resolution)

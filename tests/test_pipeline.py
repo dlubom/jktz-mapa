@@ -13,6 +13,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import pipeline as p
 
 
+class MigrationTests(unittest.TestCase):
+    def test_mixed_releases_keep_one_link_per_plan(self):
+        for pid, old, new in [
+            ('001031', 'BYZ-0020', 'BYW-0045'),
+            ('001042', 'CHZ-0011', 'CHW-0057'),
+            ('001399', 'KSW-0127', 'KSZ-0118'),
+            ('001098', 'KSZ-0006', 'KSW-0268'),
+            ('001015', 'MLZ-0045', 'STR-0047'),
+            ('001041', 'PL-0019', 'CHW-0058'),
+        ]:
+            for active in (old, new):
+                for raw in ([old], [new], [old, new], [new, old]):
+                    details = {active: {'planIds': []}}
+                    self.assertEqual(p.link_objects(raw, details, 'planIds', pid), [active])
+                    self.assertEqual(details[active]['planIds'], [pid])
+            for details in ({}, {old: {}, new: {}}):
+                with self.assertRaisesRegex(ValueError, 'exactly one'):
+                    p.link_objects([new], details, 'planIds', pid)
+
+    def test_unrelated_ids_are_not_guessed(self):
+        details = {'BYZ-0018': {'modelIds': []}}
+        self.assertEqual(p.link_objects(['BYZ-0018', 'STR-9999'], details, 'modelIds', 'm'),
+                         ['BYZ-0018', 'STR-9999'])
+        self.assertEqual(details['BYZ-0018']['modelIds'], ['m'])
+
+
 class ModelContractTests(unittest.TestCase):
     def test_model_url_changes_only_when_geojson_changes(self):
         from osgeo import ogr, osr
