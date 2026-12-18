@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import csv
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -39,6 +40,9 @@ REPOSITORIES = {
 TILE_SIZE = 512
 GUTTER = 1
 GPS_ASSETS = ('katalog.dump', 'metadata.json')
+GPS_MIGRATION = 'config/object-id-migration.csv'
+# The historical mapping is fixed. Future objects have no legacy ID.
+GPS_MIGRATION_SHA256 = '9c78be95066ca151e51af6d934f4193f90a524529e1fd3d7dcd80650e096a280'
 
 
 def require(condition, message):
@@ -132,6 +136,8 @@ def resolve(lock_path):
             selected = ('/' not in path and re.fullmatch(r'LICEN[CS]E(?:\..*)?', path, re.IGNORECASE))
             if key == 'jktz':
                 selected = selected or path == 'Poligony/OTWORY.SRV.j2'
+            if key == 'gps':
+                selected = selected or path == GPS_MIGRATION
             if key == 'geo':
                 selected = selected or bool(re.fullmatch(r'data/caves/[^/]+/(meta.yaml|source.json|image-identity.json)', path))
             if selected:
@@ -231,6 +237,17 @@ def gps_assets(source):
     return assets
 
 
+def legacy_ids(cache, source, object_ids):
+    require(sum(f['path'] == GPS_MIGRATION for f in source['files']) == 1, 'Expected one pinned GPS migration')
+    data = source_path(cache, source, GPS_MIGRATION).read_bytes()
+    require(digest(data) == GPS_MIGRATION_SHA256, 'GPS migration hash mismatch')
+    rows = csv.DictReader(data.decode('ascii').splitlines())
+    aliases = {row['new_object_id']: row['old_object_id'] for row in rows}
+    require(aliases.keys() <= object_ids, 'GPS migration references missing objects')
+    require(all(re.fullmatch(r'O-[0-9]{4,}', oid) for oid in object_ids), 'Invalid permanent GPS ID')
+    return aliases
+
+
 def import_gps(cache, source, out):
     assets = gps_assets(source)
 
@@ -240,7 +257,8 @@ def import_gps(cache, source, out):
         return data
 
     metadata = json_read(verified_bytes('metadata.json'))
-    require(metadata['metadata_schema_version'] == 1 and metadata['data_schema_version'] == 1,
+    schema = metadata['data_schema_version']
+    require(metadata['metadata_schema_version'] == 1 and schema in (1, 2),
             'Unsupported GPS metadata schema')
     require(metadata['counts']['validation_errors'] == 0, 'GPS release has validation errors')
     tables = read_gps_dump(verified_bytes('katalog.dump'))
@@ -248,6 +266,9 @@ def import_gps(cache, source, out):
         require(len(tables[name]) == metadata['counts'][name], f'GPS release count mismatch: {name}')
     errors = [row for row in tables['validation_flags'] if row['severity'] == 'error']
     require(not errors, f'GPS database validation error: {errors[:1]}')
+    object_ids = {obj['id'] for obj in tables['objects']}
+    require(len(object_ids) == len(tables['objects']), 'Duplicate GPS object ID')
+    aliases = legacy_ids(cache, source, object_ids) if schema == 2 else {}
     caves = {r['id']: r for r in tables['caves']}
     best = {r['object_id']: r for r in tables['best_measurements']}
     require(len(best) == len(tables['best_measurements']), 'Duplicate GPS Best reference')
@@ -287,6 +308,7 @@ def import_gps(cache, source, out):
         search = [obj['name_local'], oid, obj['cave_id'], cave.get('name') if cave else '', cave.get('system_name') if cave else '', obj.get('notes'), cave.get('notes') if cave else '']
         search.extend(r['external_id'] for r in refs + cave_refs)
         objects.append({'id': oid, 'name': name, 'caveId': obj['cave_id'], 'caveName': cave['name'] if cave else None, 'systemName': cave['system_name'] if cave else None,
+                        **({'legacyId': aliases[oid]} if oid in aliases else {}),
                         'coordinate': best_xy, 'searchText': ' '.join(str(v) for v in search if v),
                         'best': {'id': choice['measurement_id'], 'source': chosen['source'], 'verificationStatus': chosen['verification_status'], 'horizontalAccuracy': chosen['horizontal_accuracy_m']},
                         'detailUrl': f'data/objects/{oid}.json', 'modelIds': [], 'planIds': []})
@@ -308,7 +330,7 @@ def import_gps(cache, source, out):
     return objects, details, {'objects': len(objects), 'caves': len(caves), 'measurements': len(points), 'sourceMeasurements': len(tables['measurements']), 'best': len(best)}
 
 
-def parse_relations(template):
+def parse_relations(template, object_ids):
     """Read literal arguments with Python's parser; never evaluate the template."""
     result = defaultdict(list)
     for line in template.splitlines():
@@ -320,6 +342,7 @@ def parse_relations(template):
             require(isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'gps_fix', 'Unsupported relation call')
             require(len(node.args) >= 2 and all(isinstance(arg, ast.Constant) and isinstance(arg.value, str) for arg in node.args[:2]), 'Nonliteral relation arguments')
             station, oid = (arg.value for arg in node.args[:2])
+            require(oid in object_ids, f'{station}: unknown GPS object {oid}')
             result[station.split(':', 1)[0]].append({'station': station, 'objectId': oid})
         elif 'gps_fix(' in line and not line.lstrip().startswith(('#', '{#')):
             raise ValueError('Unsupported active gps_fix syntax')
@@ -345,6 +368,14 @@ def union_extent(extents):
     return [min(e[0] for e in extents), min(e[1] for e in extents), max(e[2] for e in extents), max(e[3] for e in extents)]
 
 
+def link_objects(ids, details, field, item_id):
+    object_ids = list(dict.fromkeys(ids))
+    for oid in object_ids:
+        require(oid in details, f'{item_id}: unknown GPS object {oid}')
+        details[oid][field].append(item_id)
+    return object_ids
+
+
 def import_jktz(cache, source, out, details):
     from osgeo import ogr, osr
     ogr.UseExceptions()
@@ -355,7 +386,7 @@ def import_jktz(cache, source, out, details):
     paths = sorted(n for n in names if n.startswith('exports/caves/') and n.endswith('.shp'))
     require(paths, 'Missing JKTZ cave exports')
     template = source_path(cache, source, 'Poligony/OTWORY.SRV.j2').read_text()
-    relations = parse_relations(template)
+    relations = parse_relations(template, details.keys())
     write_json(out / 'jktz-relations.json', {'sourcePath': 'Poligony/OTWORY.SRV.j2', 'commit': source['commit'], 'models': relations})
     target = osr.SpatialReference()
     target.ImportFromEPSG(2180)
@@ -388,11 +419,8 @@ def import_jktz(cache, source, out, details):
             features.append(feature(geometry, properties))
             extents.append(extent_of_coordinates(geometry['coordinates']))
         require(features, f'Empty JKTZ model: {mid}')
-        object_ids = list(dict.fromkeys(r['objectId'] for r in relations.get(mid, [])))
-        for oid in object_ids:
-            if oid in details:
-                details[oid]['modelIds'].append(mid)
-        names_for_model = [details[oid]['object']['name_local'] for oid in object_ids if oid in details]
+        object_ids = link_objects((r['objectId'] for r in relations.get(mid, [])), details, 'modelIds', mid)
+        names_for_model = [details[oid]['object']['name_local'] for oid in object_ids]
         name = ' / '.join(dict.fromkeys(names_for_model)) or mid
         content = json_bytes(collection(features))
         filename = f'{mid}.{digest(content)}.geojson'
@@ -557,10 +585,8 @@ def import_plans(cache, source, out, details, *, workers=None, raster_cache=None
                     optional[key] = json_read(data)
                     source_files.append({'path': path, 'sha256': digest(data), 'url': f'https://github.com/{source["repository"]}/blob/{source["commit"]}/{path}'})
             # Relations originate in manifest measurement / explicit metadata, never spatial matching.
-            object_ids = list(dict.fromkeys(str(v) for v in [plan.get('measurement', {}).get('object_id'), meta.get('coordinates', {}).get('gps_kataster_object_id')] if v))
-            for oid in object_ids:
-                if oid in details:
-                    details[oid]['planIds'].append(pid)
+            ids = [plan.get('measurement', {}).get('object_id'), meta.get('coordinates', {}).get('gps_kataster_object_id')]
+            object_ids = link_objects((str(v) for v in ids if v), details, 'planIds', pid)
             name = str(meta.get('cave', {}).get('name') or plan['measurement']['name_local'] or pid)
             ew, eh = extent[2] - extent[0], extent[3] - extent[1]
             ratio = min(TILE_SIZE / max(ew, eh), 1 / resolution)

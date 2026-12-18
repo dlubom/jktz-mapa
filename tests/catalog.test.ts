@@ -11,6 +11,15 @@ test('search finds Polish names and identifiers without diacritics', () => {
   assert.equal(searchCatalog(objects as never, '001197')[0].id, 'T.A-01');
   assert.equal(searchCatalog(objects as never, 'brak').length, 0);
 });
+test('a legacy ID ranks like the permanent ID without adding another object',()=>{
+  const object={id:'O-0211',legacyId:'DZI-0004',name:'Dziura',searchText:''};
+  const objects=[{id:'O-0001',name:'A',searchText:'see DZI-0004'},object] as never;
+  for(const query of ['O-0211','dzi-0004','DZI-00 dziura']){
+    const results=searchCatalog(objects,query);
+    assert.equal(results[0],object);
+    assert.equal(results.filter(result=>result.id===object.id).length,1);
+  }
+});
 test('whole-plan exception applies only to chosen visible plan, no arbitrary catalog cap', () => {
   const plans = Array.from({length:30},(_,i)=>({id:String(i),extent:[0,0,200,200]}));
   assert.equal(eligiblePlans(plans as never,[0,0,500,500],2,new Set(['1']),new Set()).length,1);

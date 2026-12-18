@@ -9,6 +9,10 @@ const root=resolve('dist'),prefix=process.env.TEST_BASE_PATH||'/jktz-mapa/';
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.geojson':'application/geo+json','.webp':'image/webp'};
 const catalogBytes=await readFile('dist/data/catalog.json');
 const catalog=JSON.parse(catalogBytes);
+const permanentIds=JSON.parse(await readFile('dist/data/gps-source-metadata.json')).releaseMetadata.data_schema_version===2;
+const fixtureObject=legacyId=>catalog.objects.find(o=>(o.legacyId??o.id)===legacyId);
+const piwnica=fixtureObject('MTZ-0017').id;
+const mylnaPlans=['001349','001351','010935'];
 const catalogUrl=`assets/catalog.${createHash('sha256').update(catalogBytes).digest('hex')}.json`;
 assert.deepEqual(await readFile(`dist/${catalogUrl}`),catalogBytes,'the build contains the versioned catalog');
 for(const model of catalog.models){
@@ -26,6 +30,44 @@ try{
   console.log(`Launching ${name}`);
   const browser=await({chromium,firefox,webkit}[name]).launch({headless:true,timeout:30000});
   try{
+   const linked=await browser.newPage();
+   try{
+    for(const [legacy,id,title,requiredPlans] of [
+      ['DZI-0004','O-0211','Dziura',['001018']],
+      ['CHZ-0035','O-0205','Jaskinia Cynamonowa',['cynamonowa-jaskinie-101']],
+      ['KSZ-0064','O-0545','Jaskinia Mylna',mylnaPlans],
+    ]){
+      const active=permanentIds?id:legacy;
+      await linked.goto(url+'#obiekt='+legacy,{waitUntil:'domcontentloaded'});
+      await linked.locator(`#object-plans [data-plan-card="${requiredPlans[0]}"]`).waitFor();
+      assert.equal(new URL(linked.url()).hash,'#obiekt='+active);
+      assert.equal(await linked.locator('#object-panel h2').innerText(),title);
+      const plans=await linked.locator('#object-plans [data-plan-card]').evaluateAll(cards=>cards.map(c=>c.dataset.planCard).sort());
+      assert.deepEqual(plans,[...fixtureObject(legacy).planIds].sort());
+      for(const plan of requiredPlans)assert.ok(plans.includes(plan),`${legacy} is missing plan ${plan}`);
+      if(title==='Dziura')await linked.locator('#object-primary-actions [data-model-fit="Dziura"]').waitFor();
+      const detail=JSON.parse(await readFile(`dist/data/objects/${active}.json`));
+      await linked.locator('#object-diagnostics > summary').click();
+      assert.equal(await linked.locator('.measurement').count(),detail.measurements.length);
+      await linked.locator('#search').fill(legacy);
+      assert.equal(await linked.locator('#search-results [role=option]').first().getAttribute('data-object'),active);
+      assert.equal(await linked.locator(`#search-results [data-object="${active}"]`).count(),1);
+    }
+    await linked.goto(url);
+    await linked.getByRole('heading',{name:'Warstwy i podkład'}).waitFor();
+    await linked.goto(url+'#obiekt=DZI-0004');
+    await linked.locator('#copy-link').waitFor();
+    await linked.goBack();
+    await linked.locator('#object-panel .empty-state').waitFor({state:'attached',timeout:5000});
+    assert.equal(new URL(linked.url()).hash,'');
+    assert.equal(await linked.locator('#copy-link').count(),0);
+    await linked.goto(url+'#obiekt=DZI-0004&jaskinia=C-0573');
+    await linked.locator('#copy-link').waitFor();
+    assert.equal(new URL(linked.url()).hash,'#obiekt='+fixtureObject('DZI-0004').id,'a valid object takes precedence over a cave');
+    await linked.goto(url+'#obiekt=missing&jaskinia=C-0573');
+    await linked.getByText('JASKINIA · C-0573',{exact:true}).waitFor();
+    assert.equal(new URL(linked.url()).hash,'#jaskinia=C-0573');
+   }finally{await linked.close();}
    const stalePage=await browser.newPage();
    try{
     await stalePage.route(url+catalogUrl,route=>route.fulfill({status:404}));
@@ -146,14 +188,14 @@ try{
         assert.deepEqual(await row.locator('.result-materials .badge').allTextContents(),expected,`${kind} ${id}: badges follow explicit plan and survey IDs`);
         assert.equal(await row.locator('.result-type').textContent(),kind==='cave'?'Jaskinia':'Otwór / lokalizacja','caves and opening/localization objects have distinct labels');
       };
-      assert.ok(catalog.objects.find(o=>o.id==='MTZ-0017')?.searchText.includes('C-0172'),'fixture has an incidental cave ID in object metadata');
+      assert.ok(catalog.objects.find(o=>o.id===piwnica)?.searchText.includes('C-0172'),'fixture has an incidental cave ID in object metadata');
       await search.fill('C-0172');
       assert.equal(await search.getAttribute('aria-expanded'),'true');
       assert.equal(await search.getAttribute('aria-controls'),'search-results');
       assert.equal(await options.first().getAttribute('data-cave'),'C-0172','an exact cave ID ranks above incidental object metadata');
       assert.equal(await options.count(),2,'the same query exposes cave and object results');
       assert.equal(await list.getByRole('option').count(),2,'visible results are exposed as accessible listbox options');
-      for(const [kind,id] of [['cave','C-0172'],['object','MTZ-0017']])await materials(kind,id,['Plan']);
+      for(const [kind,id] of [['cave','C-0172'],['object',piwnica]])await materials(kind,id,['Plan']);
       await search.press('Enter');
       await page.getByText('Metadane jaskini i źródła',{exact:true}).waitFor();
       assert.equal(new URL(page.url()).hash,'#jaskinia=C-0172','Enter without arrow navigation opens the first ranked cave');
@@ -166,13 +208,13 @@ try{
       await search.press('ArrowDown');await active(1);
       await page.screenshot({path:`output/playwright/${caseName}-search-keyboard.png`});
       await search.press('Enter');await page.locator('#object-primary-actions').waitFor();
-      assert.equal(new URL(page.url()).hash,'#obiekt=MTZ-0017','Enter opens the active object rather than the first cave');
-      await search.fill('MTZ-0017');
-      assert.equal(await options.first().getAttribute('data-object'),'MTZ-0017','an exact object ID ranks first across both result kinds');
+      assert.equal(new URL(page.url()).hash,'#obiekt='+piwnica,'Enter opens the active object rather than the first cave');
+      await search.fill(piwnica);
+      assert.equal(await options.first().getAttribute('data-object'),piwnica,'an exact object ID ranks first across both result kinds');
       await search.press('Enter');await page.locator('#object-primary-actions').waitFor();
-      assert.equal(new URL(page.url()).hash,'#obiekt=MTZ-0017');
+      assert.equal(new URL(page.url()).hash,'#obiekt='+piwnica);
       await search.fill('C-0269');
-      for(const [kind,id] of [['cave','C-0269'],['object','BYW-0013']])await materials(kind,id,['Plan','Ciąg']);
+      for(const [kind,id] of [['cave','C-0269'],['object',fixtureObject('BYW-0013').id]])await materials(kind,id,['Plan','Ciąg']);
       await search.press('ArrowDown');await active(0);
       await search.press('Escape');
       assert.equal(await list.isVisible(),false);
@@ -180,7 +222,7 @@ try{
       assert.ok(!await search.getAttribute('aria-activedescendant'),'Escape clears the active result');
       assert.equal(await search.evaluate(el=>el===document.activeElement),true,'Escape restores input focus');
       await search.press('Enter');
-      assert.equal(new URL(page.url()).hash,'#obiekt=MTZ-0017','Enter after Escape cannot activate a hidden stale result');
+      assert.equal(new URL(page.url()).hash,'#obiekt='+piwnica,'Enter after Escape cannot activate a hidden stale result');
       const unrelated=catalog.caves.find(c=>c.id==='C-0295');
       assert.equal(unrelated.objectIds.length,0);
       assert.ok(catalog.plans.some(p=>p.name.includes(unrelated.name)),'fixture has a similarly named plan without an explicit object relation');
@@ -193,7 +235,7 @@ try{
       for(const key of ['ArrowDown','ArrowUp','Enter'])await search.press(key);
       assert.equal(await search.evaluate(el=>el===document.activeElement),true,'no-match navigation keeps keyboard focus');
       assert.ok(!await search.getAttribute('aria-activedescendant'));
-      assert.equal(new URL(page.url()).hash,'#obiekt=MTZ-0017','no-match Enter does not change the selected object');
+      assert.equal(new URL(page.url()).hash,'#obiekt='+piwnica,'no-match Enter does not change the selected object');
       await search.press('Escape');
     };
     const waitForPlanCount=async(predicate,label)=>{
@@ -272,7 +314,7 @@ try{
     const surveys=[['MLZ-0068','WielkaSniezna'],['MLZ-0059','SnieznaStudnia']];
     for(const [objectId,modelId] of surveys){
       await page.locator('#layer-models').uncheck();
-      await openObject(objectId);
+      await openObject(fixtureObject(objectId).id);
       const surveyLoads=surveys.map(([,id])=>page.waitForResponse(response=>response.url()===url+catalog.models.find(m=>m.id===id).url&&response.ok()));
       await page.locator(`#object-primary-actions [data-model-fit="${modelId}"]`).click();
       for(const response of await Promise.all(surveyLoads))assert.equal(await response.finished(),null);
@@ -295,7 +337,7 @@ try{
       }
     }
     await page.locator('#search').fill('piwnica mietusia');
-    await page.locator('[data-object="MTZ-0017"]').first().click();
+    await page.locator(`[data-object="${piwnica}"]`).first().click();
     await page.locator('#object-primary-actions').waitFor();
     assert.equal(await page.locator('#object-diagnostics').evaluate(el=>el.open),false,'object diagnostics start closed');
     assert.equal(await page.locator('#object-primary-actions').getByRole('button',{name:'Pokaż plan',exact:true}).getAttribute('data-plan-fit'),'001459-pza-2024');
@@ -390,7 +432,7 @@ try{
     }
     await waitForBasemapStatus(visible=>/^OpenStreetMap.*poza zasięgiem/.test(visible),'panning outside the geology coverage reports actual OSM');
     await page.screenshot({path:`output/playwright/${caseName}-basemap-outside-coverage.png`});
-    await openObject('MTZ-0017');await page.getByRole('tab',{name:'Warstwy',exact:true}).click();
+    await openObject(piwnica);await page.getByRole('tab',{name:'Warstwy',exact:true}).click();
     await waitForBasemapStatus(visible=>visible.startsWith('PIG-PIB')&&!/wczytywanie|niedostępn/.test(visible),'returning to the object restores geology coverage');
     await page.locator('#basemap-opacity').evaluate(el=>{el.value='45';el.dispatchEvent(new Event('input',{bubbles:true}));});
     assert.equal(await page.locator('#base-opacity-value').innerText(),'45%');
@@ -425,8 +467,8 @@ try{
     await waitForDownload(u=>u.endsWith('measurements.geojson'),'measurements');
     // Three explicitly related, overlapping source plans exercise temporary isolation
     // without treating relation names as identity or discarding the user's choices.
-    const multiple=catalog.objects.find(o=>o.id==='KSZ-0064');
-    assert.ok(multiple&&['001349','001351','010935'].every(id=>multiple.planIds.includes(id)),'the pinned source has the related Mylna plans');
+    const multiple=fixtureObject('KSZ-0064');
+    assert.ok(multiple&&mylnaPlans.every(id=>multiple.planIds.includes(id)),'the pinned source has the related Mylna plans');
     await openObject(multiple.id);
     const primary=page.locator('#object-primary-actions'),objectPanel=page.locator('#object-panel');
     assert.equal(await page.locator('#object-diagnostics').evaluate(el=>el.open),false,'a newly selected object has closed diagnostics');
@@ -435,7 +477,7 @@ try{
     const relatedHeading=objectPanel.getByRole('heading',{name:/Plany jaskini/});
     assert.equal(await relatedHeading.evaluate(el=>{const heading=el.getBoundingClientRect(),panel=el.closest('.panel-scroll').getBoundingClientRect();return heading.bottom>panel.top&&heading.top<panel.bottom;}),true,'plan choice brings the related plans into view');
     assert.equal(await page.locator('#plan-tools').isVisible(),false,'choosing from several plans does not pick one implicitly');
-    for(const id of ['001349','001351','010935'])assert.equal(await objectPanel.locator(`[data-plan-card="${id}"]`).count(),1);
+    for(const id of mylnaPlans)assert.equal(await objectPanel.locator(`[data-plan-card="${id}"]`).count(),1);
     await objectPanel.locator('[data-plan-toggle="010935"]').uncheck();
     await setRange(objectPanel.locator('[data-plan-opacity="001351"]'),38);
     await objectPanel.locator('[data-plan-fit="001351"]').click();await ensurePanelOpen();
@@ -528,6 +570,7 @@ try{
     // Description links use pinned cave IDs in both panels; never fetch their targets.
     const descriptionUrl='https://antkiewiczjaskinie.pl/system-ptasia-studnia-t-e-11-06t-e-11-10t-e-11-09/';
     const checkDescription=async(kind,id,expectedUrl,pigId)=>{
+      if(kind==='object')id=fixtureObject(id).id;
       await page.locator('#search').fill(id);
       await page.locator(`[data-${kind}="${id}"]`).first().click();
       await page.getByText(kind==='cave'?'Metadane jaskini i źródła':'Metadane obiektu, relacje i załączniki',{exact:true}).waitFor();

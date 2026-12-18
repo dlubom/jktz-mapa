@@ -12,12 +12,13 @@ export type CatalogSearchResult = (
 
 function relevance(entry:SearchEntry, query:string, words:string[]):number {
   const id=normalize(entry.id),name=normalize(entry.name);
-  if(id===query)return 6;
+  const legacyId='legacyId' in entry && entry.legacyId ? normalize(entry.legacyId) : '';
+  if(id===query||legacyId===query)return 6;
   if(name===query)return 5;
   if(name.startsWith(query))return 4;
   if(name.includes(query))return 3;
   if(words.every(word=>name.includes(word)))return 2;
-  const metadata=normalize(`${entry.id} ${entry.name} ${entry.searchText}`);
+  const metadata=normalize(`${entry.id} ${legacyId} ${entry.name} ${entry.searchText}`);
   return words.every(word=>metadata.includes(word))?1:0;
 }
 function rankedEntries<T extends {entry:SearchEntry}>(entries:T[],query:string):T[] {
