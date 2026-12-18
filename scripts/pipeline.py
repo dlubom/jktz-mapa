@@ -330,7 +330,7 @@ def import_gps(cache, source, out):
     return objects, details, {'objects': len(objects), 'caves': len(caves), 'measurements': len(points), 'sourceMeasurements': len(tables['measurements']), 'best': len(best)}
 
 
-def parse_relations(template):
+def parse_relations(template, object_ids):
     """Read literal arguments with Python's parser; never evaluate the template."""
     result = defaultdict(list)
     for line in template.splitlines():
@@ -342,6 +342,7 @@ def parse_relations(template):
             require(isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'gps_fix', 'Unsupported relation call')
             require(len(node.args) >= 2 and all(isinstance(arg, ast.Constant) and isinstance(arg.value, str) for arg in node.args[:2]), 'Nonliteral relation arguments')
             station, oid = (arg.value for arg in node.args[:2])
+            require(oid in object_ids, f'{station}: unknown GPS object {oid}')
             result[station.split(':', 1)[0]].append({'station': station, 'objectId': oid})
         elif 'gps_fix(' in line and not line.lstrip().startswith(('#', '{#')):
             raise ValueError('Unsupported active gps_fix syntax')
@@ -385,7 +386,7 @@ def import_jktz(cache, source, out, details):
     paths = sorted(n for n in names if n.startswith('exports/caves/') and n.endswith('.shp'))
     require(paths, 'Missing JKTZ cave exports')
     template = source_path(cache, source, 'Poligony/OTWORY.SRV.j2').read_text()
-    relations = parse_relations(template)
+    relations = parse_relations(template, details.keys())
     write_json(out / 'jktz-relations.json', {'sourcePath': 'Poligony/OTWORY.SRV.j2', 'commit': source['commit'], 'models': relations})
     target = osr.SpatialReference()
     target.ImportFromEPSG(2180)

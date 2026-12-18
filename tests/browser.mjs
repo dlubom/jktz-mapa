@@ -12,6 +12,7 @@ const catalog=JSON.parse(catalogBytes);
 const permanentIds=JSON.parse(await readFile('dist/data/gps-source-metadata.json')).releaseMetadata.data_schema_version===2;
 const fixtureObject=legacyId=>catalog.objects.find(o=>(o.legacyId??o.id)===legacyId);
 const piwnica=fixtureObject('MTZ-0017').id;
+const mylnaPlans=['001349','001351','010935'];
 const catalogUrl=`assets/catalog.${createHash('sha256').update(catalogBytes).digest('hex')}.json`;
 assert.deepEqual(await readFile(`dist/${catalogUrl}`),catalogBytes,'the build contains the versioned catalog');
 for(const model of catalog.models){
@@ -31,17 +32,19 @@ try{
   try{
    const linked=await browser.newPage();
    try{
-    for(const [legacy,id,title,plans] of [
+    for(const [legacy,id,title,requiredPlans] of [
       ['DZI-0004','O-0211','Dziura',['001018']],
       ['CHZ-0035','O-0205','Jaskinia Cynamonowa',['cynamonowa-jaskinie-101']],
-      ['KSZ-0064','O-0545','Jaskinia Mylna',['001349','001351','010935']],
+      ['KSZ-0064','O-0545','Jaskinia Mylna',mylnaPlans],
     ]){
       const active=permanentIds?id:legacy;
       await linked.goto(url+'#obiekt='+legacy,{waitUntil:'domcontentloaded'});
-      await linked.locator(`#object-plans [data-plan-card="${plans[0]}"]`).waitFor();
+      await linked.locator(`#object-plans [data-plan-card="${requiredPlans[0]}"]`).waitFor();
       assert.equal(new URL(linked.url()).hash,'#obiekt='+active);
       assert.equal(await linked.locator('#object-panel h2').innerText(),title);
-      assert.deepEqual(await linked.locator('#object-plans [data-plan-card]').evaluateAll(cards=>cards.map(c=>c.dataset.planCard).sort()),plans);
+      const plans=await linked.locator('#object-plans [data-plan-card]').evaluateAll(cards=>cards.map(c=>c.dataset.planCard).sort());
+      assert.deepEqual(plans,[...fixtureObject(legacy).planIds].sort());
+      for(const plan of requiredPlans)assert.ok(plans.includes(plan),`${legacy} is missing plan ${plan}`);
       if(title==='Dziura')await linked.locator('#object-primary-actions [data-model-fit="Dziura"]').waitFor();
       const detail=JSON.parse(await readFile(`dist/data/objects/${active}.json`));
       await linked.locator('#object-diagnostics > summary').click();
@@ -50,6 +53,20 @@ try{
       assert.equal(await linked.locator('#search-results [role=option]').first().getAttribute('data-object'),active);
       assert.equal(await linked.locator(`#search-results [data-object="${active}"]`).count(),1);
     }
+    await linked.goto(url);
+    await linked.getByRole('heading',{name:'Warstwy i podkład'}).waitFor();
+    await linked.goto(url+'#obiekt=DZI-0004');
+    await linked.locator('#copy-link').waitFor();
+    await linked.goBack();
+    await linked.locator('#object-panel .empty-state').waitFor({state:'attached',timeout:5000});
+    assert.equal(new URL(linked.url()).hash,'');
+    assert.equal(await linked.locator('#copy-link').count(),0);
+    await linked.goto(url+'#obiekt=DZI-0004&jaskinia=C-0573');
+    await linked.locator('#copy-link').waitFor();
+    assert.equal(new URL(linked.url()).hash,'#obiekt='+fixtureObject('DZI-0004').id,'a valid object takes precedence over a cave');
+    await linked.goto(url+'#obiekt=missing&jaskinia=C-0573');
+    await linked.getByText('JASKINIA · C-0573',{exact:true}).waitFor();
+    assert.equal(new URL(linked.url()).hash,'#jaskinia=C-0573');
    }finally{await linked.close();}
    const stalePage=await browser.newPage();
    try{
@@ -451,7 +468,7 @@ try{
     // Three explicitly related, overlapping source plans exercise temporary isolation
     // without treating relation names as identity or discarding the user's choices.
     const multiple=fixtureObject('KSZ-0064');
-    assert.ok(multiple&&['001349','001351','010935'].every(id=>multiple.planIds.includes(id)),'the pinned source has the related Mylna plans');
+    assert.ok(multiple&&mylnaPlans.every(id=>multiple.planIds.includes(id)),'the pinned source has the related Mylna plans');
     await openObject(multiple.id);
     const primary=page.locator('#object-primary-actions'),objectPanel=page.locator('#object-panel');
     assert.equal(await page.locator('#object-diagnostics').evaluate(el=>el.open),false,'a newly selected object has closed diagnostics');
@@ -460,7 +477,7 @@ try{
     const relatedHeading=objectPanel.getByRole('heading',{name:/Plany jaskini/});
     assert.equal(await relatedHeading.evaluate(el=>{const heading=el.getBoundingClientRect(),panel=el.closest('.panel-scroll').getBoundingClientRect();return heading.bottom>panel.top&&heading.top<panel.bottom;}),true,'plan choice brings the related plans into view');
     assert.equal(await page.locator('#plan-tools').isVisible(),false,'choosing from several plans does not pick one implicitly');
-    for(const id of ['001349','001351','010935'])assert.equal(await objectPanel.locator(`[data-plan-card="${id}"]`).count(),1);
+    for(const id of mylnaPlans)assert.equal(await objectPanel.locator(`[data-plan-card="${id}"]`).count(),1);
     await objectPanel.locator('[data-plan-toggle="010935"]').uncheck();
     await setRange(objectPanel.locator('[data-plan-opacity="001351"]'),38);
     await objectPanel.locator('[data-plan-fit="001351"]').click();await ensurePanelOpen();

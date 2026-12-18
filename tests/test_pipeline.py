@@ -138,7 +138,14 @@ class InputContractTests(unittest.TestCase):
 {{ gps_fix("KamienneMleko:0'", 'CHZ-0014') }}
 {{ something_else('Other', 'NOT') }}
 """
-        self.assertEqual({'Cave': [{'station': 'Cave:branch:0', 'objectId': 'ONE'}, {'station': 'Cave:1', 'objectId': 'TWO'}], 'KamienneMleko': [{'station': "KamienneMleko:0'", 'objectId': 'CHZ-0014'}]}, p.parse_relations(text))
+        relations = p.parse_relations(text, {'ONE', 'TWO', 'CHZ-0014'})
+        self.assertEqual({'Cave': [{'station': 'Cave:branch:0', 'objectId': 'ONE'}, {'station': 'Cave:1', 'objectId': 'TWO'}], 'KamienneMleko': [{'station': "KamienneMleko:0'", 'objectId': 'CHZ-0014'}]}, relations)
+
+    def test_jktz_checks_every_entrance_before_matching_shapefiles(self):
+        template = """{{ gps_fix('Dziura:0', 'O-0211') }}
+{{ gps_fix('Other:0', 'O-9999') }}"""
+        with self.assertRaisesRegex(ValueError, 'Other:0.*unknown GPS object O-9999'):
+            p.parse_relations(template, {'O-0211'})
 
     def test_raster_uses_all_affine_terms_and_corner_convention(self):
         gt = [100, 2, 1, 200, 1, -2]

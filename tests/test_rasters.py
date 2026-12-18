@@ -53,6 +53,10 @@ def fixture(root):
     return source
 
 
+def object_details():
+    return {'A': {'planIds': []}}
+
+
 def inventory(root):
     return {str(f.relative_to(root)): hashlib.sha256(f.read_bytes()).hexdigest()
             for f in root.rglob('*') if f.is_file()}
@@ -72,7 +76,7 @@ class RasterWorkersTests(unittest.TestCase):
             source = fixture(root)
             outputs = []
             for workers in (1, 2):
-                details = {'A': {'planIds': []}}
+                details = object_details()
                 out = root / str(workers)
                 result = p.import_plans(root, source, out, details, workers=workers)
                 outputs.append((result, details, inventory(out)))
@@ -87,8 +91,8 @@ class RasterWorkersTests(unittest.TestCase):
             root = Path(tmp)
             source = fixture(root)
             cache = root / 'rasters'
-            first = p.import_plans(root, source, root / 'cold', {'A': {'planIds': []}}, workers=2, raster_cache=cache)
-            details = {'A': {'planIds': []}}
+            first = p.import_plans(root, source, root / 'cold', object_details(), workers=2, raster_cache=cache)
+            details = object_details()
             with patch.object(p, 'render_plan', side_effect=AssertionError('warm cache rendered again')):
                 second = p.import_plans(root, source, root / 'warm', details, workers=1, raster_cache=cache)
             self.assertEqual(first, second)
@@ -101,7 +105,7 @@ class RasterWorkersTests(unittest.TestCase):
                 root = Path(tmp)
                 source = fixture(root)
                 cache = root / 'rasters'
-                p.import_plans(root, source, root / 'original', {'A': {'planIds': []}}, workers=1, raster_cache=cache)
+                p.import_plans(root, source, root / 'original', object_details(), workers=1, raster_cache=cache)
                 webp = next(cache.rglob('preview.webp'))
                 if fault == 'missing':
                     webp.unlink()
@@ -116,7 +120,7 @@ class RasterWorkersTests(unittest.TestCase):
                     (cache / 'manifest.json').write_text('{}')
                 else:
                     (cache / 'manifest.json').write_text('[' * 10000 + '0' + ']' * 10000)
-                p.import_plans(root, source, root / 'rebuilt', {'A': {'planIds': []}}, workers=1, raster_cache=cache)
+                p.import_plans(root, source, root / 'rebuilt', object_details(), workers=1, raster_cache=cache)
                 self.assertEqual(inventory(root / 'original'), inventory(root / 'rebuilt'))
                 self.assertFalse((root / 'rebuilt/extra.webp').exists())
 
@@ -170,11 +174,11 @@ class RasterWorkersTests(unittest.TestCase):
             cache = root / 'rasters'
             lock = {'sources': [source]}
             first = p.raster_key(lock)
-            p.import_plans(root, source, root / 'default', {'A': {'planIds': []}}, workers=1, raster_cache=cache)
+            p.import_plans(root, source, root / 'default', object_details(), workers=1, raster_cache=cache)
             with patch.dict(os.environ, {'GDAL_PAM_ENABLED': 'NO'}):
                 self.assertNotEqual(first, p.raster_key(lock))
                 for workers in (1, 2):
-                    p.import_plans(root, source, root / f'no-pam-{workers}', {'A': {'planIds': []}}, workers=workers,
+                    p.import_plans(root, source, root / f'no-pam-{workers}', object_details(), workers=workers,
                                    raster_cache=root / f'empty-cache-{workers}')
                 self.assertEqual(inventory(root / 'no-pam-1'), inventory(root / 'no-pam-2'))
                 self.assertFalse(list((root / 'no-pam-1').rglob('*.aux.xml')))
@@ -182,7 +186,7 @@ class RasterWorkersTests(unittest.TestCase):
             previous = gdal.GetThreadLocalConfigOption('GDAL_PAM_ENABLED')
             try:
                 gdal.SetThreadLocalConfigOption('GDAL_PAM_ENABLED', 'NO')
-                p.import_plans(root, source, root / 'thread-local', {'A': {'planIds': []}}, workers=2)
+                p.import_plans(root, source, root / 'thread-local', object_details(), workers=2)
                 self.assertEqual(inventory(root / 'no-pam-1'), inventory(root / 'thread-local'))
             finally:
                 gdal.SetThreadLocalConfigOption('GDAL_PAM_ENABLED', previous)
