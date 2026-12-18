@@ -101,8 +101,9 @@ function renderPlans(){
   $('#more-plans').hidden=list.length<=planLimit;syncPlanControls();if(selector)document.querySelector<HTMLElement>(`#plan-list ${selector}`)?.focus({preventScroll:true});
 }
 function measurement(m:Measurement){return `<details class="measurement" ${m.role==='best'?'open':''}><summary><span class="badge ${m.role}">${m.role==='best'?'Best':m.role==='rejected'?'Odrzucony':'Pozostały'}</span><strong>${e(m.source||'Nieznane źródło')}</strong><span>${e(m.observed_at||m.observed_date||m.source_date||'Brak daty')} · ${e(m.id)}</span></summary><p class="coordinate">${m.coordinate?e(formatCoordinate(m.coordinate)):'Brak współrzędnych'}</p>${m.role!=='best'&&m.differenceM!==null?`<p>Różnica pozioma względem Best: <strong>${Number(m.differenceM).toLocaleString('pl-PL',{maximumFractionDigits:2})} m</strong></p>`:''}${record(m,['verification_status','horizontal_accuracy_m','vertical_accuracy_m','method','device','source_ref','elevation_m','elevation_datum','elevation_source','observed_at','observed_date','source_date','verified_by','notes','created_by'])}${raw(m)}</details>`;}
-async function openObject(id:string,zoom=true){
-  currentObject=id;const o=catalog.objects.find(o=>o.id===id);if(!o)return;
+async function openObject(requestedId:string,zoom=true){
+  const o=catalog.objects.find(o=>o.id===requestedId||o.legacyId===requestedId);if(!o)return;
+  const id=o.id;currentObject=id;
   detailAbort?.abort();detailAbort=new AbortController();const signal=detailAbort.signal;
   setModelFocus();controller.plans.endFocus();controller.select(id,zoom);tab('object');searchUI?.close();
   $('#object-panel').innerHTML=`<p class="eyebrow">OBIEKT ${e(id)}</p><h2>${e(o.name)}</h2><p role="status">Wczytywanie informacji o jaskini…</p>`;
@@ -185,6 +186,12 @@ async function start(){
   app.addEventListener('input',event=>{const input=event.target as HTMLInputElement;if(input.dataset.planOpacity){setPlanOpacity(input.dataset.planOpacity,Number(input.value));}});
   renderPlans();planStatus();
   addEventListener('pagehide',event=>{if(!event.persisted){if(toolLayoutFrame!==undefined)cancelAnimationFrame(toolLayoutFrame);detailAbort?.abort();planAbort?.abort();searchUI?.destroy();controller.dispose();}});
-  const id=new URLSearchParams(location.hash.slice(1)).get('obiekt');if(id)void openObject(id);const caveId=new URLSearchParams(location.hash.slice(1)).get('jaskinia');if(caveId)void openCave(caveId);
+  function openLink(){
+    const params=new URLSearchParams(location.hash.slice(1));
+    const id=params.get('obiekt');if(id)void openObject(id);
+    const caveId=params.get('jaskinia');if(caveId)void openCave(caveId);
+  }
+  addEventListener('hashchange',openLink);
+  openLink();
 }
 void start();

@@ -86,7 +86,9 @@ class InputContractTests(unittest.TestCase):
                 return {'object': {'sha': 'a' * 40, 'type': 'tag'}}
             if '/git/tags/' in path:
                 return {'object': {'sha': 'b' * 40, 'type': 'commit'}}
-            return {'truncated': False, 'tree': [{'path': 'Poligony/OTWORY.SRV.j2', 'type': 'blob', 'mode': '100644', 'sha': 'c' * 40, 'size': 1}]}
+            return {'truncated': False, 'tree': [
+                {'path': name, 'type': 'blob', 'mode': '100644', 'sha': 'c' * 40, 'size': 1}
+                for name in ('Poligony/OTWORY.SRV.j2', 'config/object-id-migration.csv')]}
         with tempfile.TemporaryDirectory() as directory, patch.object(p, 'api', fake_api):
             path = Path(directory) / 'inputs.json'
             p.resolve(path)
@@ -96,6 +98,7 @@ class InputContractTests(unittest.TestCase):
             self.assertEqual('b' * 40, lock['sources'][0]['commit'])
             self.assertEqual([], calls)
             gps = next(source for source in lock['sources'] if source['key'] == 'gps')
+            self.assertEqual([{'path': 'config/object-id-migration.csv', 'gitBlobSha1': 'c' * 40, 'size': 1}], gps['files'])
             self.assertEqual(['katalog.dump', 'metadata.json'], [a['name'] for a in gps['assets']])
             gps['assets'][0]['name'] = 'katalog.sqlite.zip'
             legacy = Path(directory) / 'legacy.json'
@@ -157,6 +160,34 @@ class InputContractTests(unittest.TestCase):
 
 
 class GPSContractTests(unittest.TestCase):
+    def test_only_the_pinned_migration_assigns_legacy_ids(self):
+        source = {'key': 'gps', 'commit': 'a' * 40, 'files': []}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = p.source_path(root, source, p.GPS_MIGRATION)
+            path.parent.mkdir(parents=True)
+            data = b'old_object_id,new_object_id\nDZI-0004,O-0211\n'
+            path.write_bytes(data)
+            ids = {'O-0211', 'O-1035'}
+            with self.assertRaisesRegex(ValueError, 'pinned GPS migration'):
+                p.legacy_ids(root, source, ids)
+            source['files'].append({'path': p.GPS_MIGRATION})
+            with patch.object(p, 'GPS_MIGRATION_SHA256', p.digest(data)):
+                self.assertEqual({'O-0211': 'DZI-0004'}, p.legacy_ids(root, source, ids))
+                with self.assertRaisesRegex(ValueError, 'missing objects'):
+                    p.legacy_ids(root, source, {'O-1035'})
+                path.write_bytes(data.replace(b'O-0211', b'O-1035'))
+                with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+                    p.legacy_ids(root, source, ids)
+
+    def test_relations_are_unique_and_require_active_object_ids(self):
+        details = {'O-0545': {'planIds': []}}
+        for plan in ('001349', '001351', '010935'):
+            self.assertEqual(['O-0545'], p.link_objects(['O-0545', 'O-0545'], details, 'planIds', plan))
+        self.assertEqual(['001349', '001351', '010935'], details['O-0545']['planIds'])
+        with self.assertRaisesRegex(ValueError, 'unknown GPS object'):
+            p.link_objects(['KSZ-0064'], details, 'planIds', '001349')
+
     def test_history_uses_composite_keys_and_preserves_rejected_records(self):
         def measurement(object_id, mid, x, y, status, accuracy, notes):
             return dict(object_id=object_id, id=mid, x_1992=x, y_1992=y,
@@ -196,6 +227,7 @@ class GPSContractTests(unittest.TestCase):
             source = {'tag': 'v2.0.2', 'assets': assets}
             with patch.object(p, 'read_gps_dump', return_value=tables) as read_dump:
                 objects, details, counts = p.import_gps(root, source, root / 'out')
+                self.assertNotIn('legacyId', objects[0])
                 read_dump.assert_called_once_with(b'archive')
                 self.assertEqual(3, counts['sourceMeasurements'])
                 caves = p.json_read((root / 'out' / 'caves.json').read_bytes())

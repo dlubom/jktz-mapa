@@ -35,6 +35,12 @@ Mapa łączy pełne katalogi z wydań trzech projektów:
 Wersje, pochodzenie i niepewności danych są dostępne w mapie.
 Best oznacza pozycję wybraną w katalogu, nie deklarację dokładności.
 
+Otwory mają stałe ID `O-…`, niezależne od sektora. Wyszukiwarka przyjmuje
+też dawne ID, a zapisany link `#obiekt=DZI-0004` otwiera Dziurę i zmienia
+adres na `#obiekt=O-0211`. Build pobiera `config/object-id-migration.csv`
+z commita KOT przypiętego w `inputs.json` i sprawdza SHA-256 tabeli.
+Starsze przypięcia ze schematem danych 1 zachowują oryginalne ID.
+
 Podkłady geologiczne to [Szczegółowa Mapa Geologiczna Tatr 1:10 000](https://baza.pgi.gov.pl/cbdg/geoportal/uslugi/gis)
 w wariantach zakrytym i odkrytym. Pojawiają się po przybliżeniu; legenda
 jest dostępna przy wyborze podkładu. Poza pokryciem usługi widoczny jest OSM.
