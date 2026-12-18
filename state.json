@@ -19,25 +19,6 @@
       "sha256": "0afadf9aaff73cf936a3a570abc8f8cf8aec2c79d299122e9a7e22cc6089c29d",
       "site_bytes": 312119072
     },
-    "pages-42837593263": {
-      "app_sha": "aa4f86ade03f5f6f7caa5b3f32cd1c479c2a3497",
-      "asset_id": 731800729,
-      "bytes": 290832877,
-      "manifest_sha256": "3fd1cd22eeca43f39008f74f875e553a91dfaa5d03709322f28cdd52480dcba9",
-      "metadata_asset_id": 731801227,
-      "metadata_sha256": "c80261bde5cdee9cda1919ff2fc98d10e77cff2452418762f8cb3ba0fdc49b32",
-      "package_id": "pages-42837593263",
-      "public_files": {
-        "assets/index-B4fyyndr.js": "75e94f7a070cbb7d1e32b51cac7ccc0cc2f8c0f0cbeb43d8edc0d2ca5d24e344",
-        "assets/index-DLOM3oMS.css": "5ef0ad831e006f91ab5c617f814d7364615eb8165dbc591012ad2ecef58b2547",
-        "data/catalog.json": "3f1d7685f22a96662fb45702bffa9e2d5b2ce6bf891682999b430184e3f4cefe",
-        "index.html": "ffd28ac974e6e17efb5ac57b54fe83fd085654d9df50f107da117196cebe8a29",
-        "publication.json": "3fd1cd22eeca43f39008f74f875e553a91dfaa5d03709322f28cdd52480dcba9"
-      },
-      "release_id": 440496880,
-      "sha256": "1f8a9c652a20dea2aac2409ac88290b4bdd064d41b13598e7a0e0afb12185efd",
-      "site_bytes": 312117302
-    },
     "pages-42853984752": {
       "app_sha": "59feb7ae958958ef3aeebdbe09a786b09c68666c",
       "asset_id": 732148338,
@@ -268,7 +249,6 @@
   },
   "pending": null,
   "retired": {
-    "pages-42837593263": "2026-11-25T16:37:37.538772+00:00",
     "pages-42853984752": "2026-11-25T17:46:19.274110+00:00",
     "pages-42866095430": "2026-11-27T14:45:15.479035+00:00",
     "pages-43237879724": "2026-12-01T17:03:25.562879+00:00",
